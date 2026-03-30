@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JamScale-Orchestrator | Opus Major — GKE Game-Server Auto-Scaling</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #a855f7;
+            --primary-glow: rgba(168, 85, 247, 0.4);
+            --secondary: #f97316;
+            --accent: #06b6d4;
+            --success: #22c55e;
+            --warning: #eab308;
+            --danger: #ef4444;
+            --bg-dark: #09090b;
+            --bg-card: #18181b;
+            --bg-elevated: #27272a;
+            --text-primary: #fafafa;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --border: #3f3f46;
+            --opus-gradient: linear-gradient(135deg, #a855f7 0%, #f97316 50%, #06b6d4 100%);
+            --music-gradient: linear-gradient(135deg, #7c3aed 0%, #db2777 50%, #f97316 100%);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            min-height: 100vh;
+            background-image:
+                radial-gradient(ellipse at 20% 80%, rgba(168, 85, 247, 0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 20%, rgba(249, 115, 22, 0.06) 0%, transparent 50%),
+                radial-gradient(ellipse at 50% 50%, rgba(6, 182, 212, 0.03) 0%, transparent 60%);
+        }
+
+        .header {
+            background: rgba(9, 9, 11, 0.85);
+            border-bottom: 1px solid var(--border);
+            padding: 0.6rem 2rem;
+            position: sticky; top: 0; z-index: 100;
+            backdrop-filter: blur(24px);
+        }
+        .header-content {
+            max-width: 1800px; margin: 0 auto;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .logo { display: flex; align-items: center; gap: 0.75rem; }
+        .logo-icon {
+            width: 44px; height: 44px;
+            background: var(--opus-gradient);
+            border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.3rem; position: relative;
+        }
+        .logo-icon::after {
+            content: ''; position: absolute; inset: -3px;
+            background: var(--opus-gradient); border-radius: 15px;
+            z-index: -1; opacity: 0.4; filter: blur(10px);
+        }
+        .logo-text {
+            font-size: 1.4rem; font-weight: 800;
+            background: var(--opus-gradient);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .logo-subtitle {
+            font-size: 0.55rem; color: var(--text-muted);
+            text-transform: uppercase; letter-spacing: 3px; font-weight: 500;
+        }
+        .header-badges { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+        .badge {
+            background: var(--bg-card); border: 1px solid var(--border);
+            padding: 0.3rem 0.65rem; border-radius: 6px;
+            font-size: 0.6rem; color: var(--text-secondary);
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .badge.live {
+            background: rgba(34, 197, 94, 0.15); border-color: var(--success); color: var(--success);
+        }
+        .badge.live::before {
+            content: ''; display: inline-block; width: 6px; height: 6px;
+            background: var(--success); border-radius: 50%; margin-right: 5px;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(34,197,94,0.4); }
+            50% { opacity: 0.5; box-shadow: 0 0 0 8px transparent; }
+        }
+
+        .main { max-width: 1800px; margin: 0 auto; padding: 1.25rem 2rem; }
+        .hero { text-align: center; margin-bottom: 1.25rem; }
+        .hero h1 {
+            font-size: 2.2rem; font-weight: 900; margin-bottom: 0.3rem;
+            background: var(--opus-gradient);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .hero p { color: var(--text-secondary); font-size: 0.95rem; }
+
+        /* KPI Strip */
+        .kpi-strip {
+            display: grid; grid-template-columns: repeat(5, 1fr);
+            gap: 0.75rem; margin-bottom: 1.25rem;
+        }
+        .kpi {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: 14px; padding: 1rem 1.1rem;
+            position: relative; overflow: hidden;
+        }
+        .kpi::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+            border-radius: 14px 14px 0 0;
+        }
+        .kpi:nth-child(1)::before { background: var(--primary); }
+        .kpi:nth-child(2)::before { background: var(--secondary); }
+        .kpi:nth-child(3)::before { background: var(--accent); }
+        .kpi:nth-child(4)::before { background: var(--success); }
+        .kpi:nth-child(5)::before { background: var(--warning); }
+        .kpi-label {
+            font-size: 0.6rem; text-transform: uppercase; letter-spacing: 1.5px;
+            color: var(--text-muted); margin-bottom: 0.4rem; font-weight: 600;
+        }
+        .kpi-value {
+            font-size: 1.6rem; font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .kpi-delta {
+            font-size: 0.65rem; font-family: 'JetBrains Mono', monospace;
+            margin-top: 0.2rem;
+        }
+        .kpi-delta.up { color: var(--success); }
+        .kpi-delta.down { color: var(--danger); }
+
+        /* Workspace Grid */
+        .workspace {
+            display: grid; grid-template-columns: 1fr 400px;
+            gap: 1rem;
+        }
+        @media (max-width: 1300px) { .workspace { grid-template-columns: 1fr; } }
+        @media (max-width: 768px) {
+            .kpi-strip { grid-template-columns: repeat(2, 1fr); }
+            .header-badges { display: none; }
+        }
+
+        .card {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: 14px; overflow: hidden;
+        }
+        .card-header {
+            padding: 0.85rem 1.1rem;
+            border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between;
+            background: linear-gradient(180deg, rgba(39,39,42,0.5) 0%, transparent 100%);
+        }
+        .card-title {
+            font-size: 0.85rem; font-weight: 700;
+            display: flex; align-items: center; gap: 0.5rem;
+        }
+        .card-body { padding: 1.1rem; }
+
+        /* Cluster Viz */
+        .cluster-viz {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+            gap: 0.5rem;
+        }
+        .pod {
+            aspect-ratio: 1; border-radius: 10px;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            font-size: 0.6rem; font-family: 'JetBrains Mono', monospace;
+            position: relative; cursor: pointer;
+            transition: all 0.3s; border: 1px solid transparent;
+        }
+        .pod:hover { transform: scale(1.08); z-index: 2; }
+        .pod.running {
+            background: rgba(34, 197, 94, 0.15); border-color: rgba(34, 197, 94, 0.3);
+            color: var(--success);
+        }
+        .pod.scaling {
+            background: rgba(234, 179, 8, 0.15); border-color: rgba(234, 179, 8, 0.3);
+            color: var(--warning); animation: podScale 1s ease-in-out infinite;
+        }
+        .pod.terminating {
+            background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.2);
+            color: var(--danger); opacity: 0.6;
+        }
+        .pod.pending {
+            background: rgba(168, 85, 247, 0.1); border-color: rgba(168, 85, 247, 0.2);
+            color: var(--primary); animation: podPending 2s ease-in-out infinite;
+        }
+        @keyframes podScale {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.3); }
+            50% { box-shadow: 0 0 0 6px transparent; }
+        }
+        @keyframes podPending {
+            0%, 100% { opacity: 0.5; } 50% { opacity: 1; }
+        }
+        .pod-icon { font-size: 1.2rem; margin-bottom: 0.2rem; }
+        .pod-name { font-weight: 600; font-size: 0.55rem; }
+        .pod-cpu { font-size: 0.5rem; opacity: 0.7; }
+
+        /* Region Map */
+        .region-grid {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem;
+        }
+        .region {
+            background: var(--bg-elevated); border-radius: 10px;
+            padding: 0.75rem; text-align: center;
+            border: 1px solid var(--border); transition: all 0.3s;
+            cursor: pointer;
+        }
+        .region:hover { border-color: var(--primary); }
+        .region-name {
+            font-size: 0.7rem; font-weight: 600; margin-bottom: 0.3rem;
+        }
+        .region-flag { font-size: 1.3rem; margin-bottom: 0.2rem; }
+        .region-players {
+            font-size: 1rem; font-weight: 700;
+            font-family: 'JetBrains Mono', monospace; color: var(--accent);
+        }
+        .region-latency {
+            font-size: 0.6rem; color: var(--text-muted);
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Terraform Log */
+        .tf-log {
+            background: var(--bg-dark); border-radius: 10px;
+            padding: 0.75rem; max-height: 220px; overflow-y: auto;
+            font-family: 'JetBrains Mono', monospace; font-size: 0.65rem;
+            line-height: 1.6;
+        }
+        .tf-line { display: flex; gap: 0.5rem; }
+        .tf-time { color: var(--text-muted); min-width: 55px; }
+        .tf-action { font-weight: 600; }
+        .tf-action.create { color: var(--success); }
+        .tf-action.destroy { color: var(--danger); }
+        .tf-action.update { color: var(--warning); }
+        .tf-action.info { color: var(--accent); }
+        .tf-resource { color: var(--text-secondary); }
+
+        /* Scaling Chart */
+        .chart-container {
+            height: 160px; background: var(--bg-dark);
+            border-radius: 10px; position: relative; overflow: hidden;
+            padding: 0.5rem;
+        }
+        .chart-canvas { width: 100%; height: 100%; }
+        .chart-legend {
+            display: flex; gap: 1rem; margin-top: 0.5rem;
+            justify-content: center;
+        }
+        .legend-item {
+            display: flex; align-items: center; gap: 0.3rem;
+            font-size: 0.6rem; color: var(--text-muted);
+        }
+        .legend-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+        }
+
+        /* Controls */
+        .controls { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+        .ctrl-btn {
+            flex: 1; padding: 0.7rem; background: var(--bg-elevated);
+            border: 1px solid var(--border); border-radius: 10px;
+            color: var(--text-primary); font-family: 'Outfit', sans-serif;
+            font-size: 0.75rem; font-weight: 600; cursor: pointer;
+            transition: all 0.3s; display: flex; align-items: center;
+            justify-content: center; gap: 0.4rem;
+        }
+        .ctrl-btn:hover { border-color: var(--primary); background: rgba(168, 85, 247, 0.1); }
+        .ctrl-btn.active { border-color: var(--primary); background: rgba(168, 85, 247, 0.2); color: var(--primary); }
+        .ctrl-btn.danger:hover { border-color: var(--danger); background: rgba(239, 68, 68, 0.1); }
+
+        /* Sidebar cards */
+        .sidebar { display: flex; flex-direction: column; gap: 1rem; }
+
+        /* Latency Heatmap */
+        .heatmap-grid {
+            display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px;
+        }
+        .heat-cell {
+            aspect-ratio: 1; border-radius: 3px; transition: all 0.3s;
+            cursor: pointer; position: relative;
+        }
+        .heat-cell:hover { transform: scale(1.3); z-index: 2; }
+
+        /* Event Feed */
+        .event-feed { max-height: 250px; overflow-y: auto; }
+        .event-item {
+            display: flex; gap: 0.6rem; padding: 0.6rem;
+            background: var(--bg-elevated); border-radius: 8px;
+            margin-bottom: 0.4rem; border-left: 3px solid var(--primary);
+            animation: slideIn 0.3s ease;
+        }
+        .event-item.scale-up { border-left-color: var(--success); }
+        .event-item.scale-down { border-left-color: var(--warning); }
+        .event-item.alert { border-left-color: var(--danger); }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-8px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .event-icon {
+            width: 32px; height: 32px; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 0.9rem; background: rgba(168, 85, 247, 0.15);
+        }
+        .event-item.scale-up .event-icon { background: rgba(34, 197, 94, 0.15); }
+        .event-item.scale-down .event-icon { background: rgba(234, 179, 8, 0.15); }
+        .event-item.alert .event-icon { background: rgba(239, 68, 68, 0.15); }
+        .event-content { flex: 1; }
+        .event-title { font-size: 0.75rem; font-weight: 600; }
+        .event-meta { font-size: 0.6rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; }
+
+        /* Loading Overlay */
+        .loading-overlay {
+            position: fixed; inset: 0; background: rgba(9, 9, 11, 0.97);
+            display: none; flex-direction: column; align-items: center;
+            justify-content: center; z-index: 1000;
+        }
+        .loading-overlay.active { display: flex; }
+        .loading-grid {
+            width: 100px; height: 100px;
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+            margin-bottom: 2rem;
+        }
+        .loading-cell {
+            background: var(--primary); border-radius: 6px;
+            animation: cellPulse 1.2s ease-in-out infinite;
+        }
+        .loading-cell:nth-child(2) { animation-delay: 0.1s; background: var(--secondary); }
+        .loading-cell:nth-child(3) { animation-delay: 0.2s; background: var(--accent); }
+        .loading-cell:nth-child(4) { animation-delay: 0.3s; background: var(--secondary); }
+        .loading-cell:nth-child(5) { animation-delay: 0.4s; background: var(--primary); }
+        .loading-cell:nth-child(6) { animation-delay: 0.5s; background: var(--secondary); }
+        .loading-cell:nth-child(7) { animation-delay: 0.6s; background: var(--accent); }
+        .loading-cell:nth-child(8) { animation-delay: 0.7s; background: var(--primary); }
+        .loading-cell:nth-child(9) { animation-delay: 0.8s; background: var(--secondary); }
+        @keyframes cellPulse {
+            0%, 100% { opacity: 0.2; transform: scale(0.85); }
+            50% { opacity: 1; transform: scale(1); }
+        }
+        .loading-text { font-size: 1rem; font-weight: 700; margin-bottom: 0.4rem; }
+        .loading-stage { font-size: 0.8rem; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; margin-bottom: 1.5rem; }
+        .loading-bar-track { width: 260px; height: 4px; background: var(--bg-elevated); border-radius: 2px; overflow: hidden; }
+        .loading-bar { height: 100%; background: var(--opus-gradient); width: 0%; transition: width 0.3s; }
+
+        /* Toast */
+        .toast {
+            position: fixed; bottom: 1.5rem; right: 1.5rem;
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: 12px; padding: 0.8rem 1.2rem;
+            display: flex; align-items: center; gap: 0.6rem;
+            box-shadow: 0 15px 50px rgba(0,0,0,0.6);
+            transform: translateY(100px); opacity: 0;
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); z-index: 1000;
+        }
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast-icon { font-size: 1.2rem; }
+        .toast-title { font-size: 0.8rem; font-weight: 600; }
+        .toast-message { font-size: 0.65rem; color: var(--text-muted); }
+
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: var(--bg-dark); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">🎸</div>
+                <div>
+                    <div class="logo-text">JamScale-Orchestrator</div>
+                    <div class="logo-subtitle">Opus Major · GKE Auto-Scaling</div>
+                </div>
+            </div>
+            <div class="header-badges">
+                <span class="badge live">● Live</span>
+                <span class="badge">GKE Autopilot</span>
+                <span class="badge">Terraform</span>
+                <span class="badge">Go 1.22</span>
+                <span class="badge">Agones</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="hero">
+            <h1>🎶 Real-Time Game Server Orchestration</h1>
+            <p>Auto-scale Opus #1 multiplayer sessions across global GKE clusters — zero player-felt latency spikes</p>
+        </div>
+
+        <div class="kpi-strip">
+            <div class="kpi">
+                <div class="kpi-label">Active Players</div>
+                <div class="kpi-value" id="kpiPlayers" style="color: var(--primary);">0</div>
+                <div class="kpi-delta up" id="kpiPlayersDelta">—</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Game Servers</div>
+                <div class="kpi-value" id="kpiServers" style="color: var(--secondary);">0</div>
+                <div class="kpi-delta up" id="kpiServersDelta">—</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Avg Latency</div>
+                <div class="kpi-value" id="kpiLatency" style="color: var(--accent);">—</div>
+                <div class="kpi-delta" id="kpiLatencyDelta">—</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">CPU Utilization</div>
+                <div class="kpi-value" id="kpiCpu" style="color: var(--success);">—</div>
+                <div class="kpi-delta" id="kpiCpuDelta">—</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Cost/Hour</div>
+                <div class="kpi-value" id="kpiCost" style="color: var(--warning);">—</div>
+                <div class="kpi-delta" id="kpiCostDelta">—</div>
+            </div>
+        </div>
+
+        <div class="workspace">
+            <div style="display: flex; flex-direction: column; gap: 1rem;">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🎮 GKE Pod Fleet — Agones GameServers</h3>
+                        <span style="font-size: 0.65rem; color: var(--text-muted); font-family: 'JetBrains Mono';" id="podStatus">0 Running · 0 Scaling · 0 Pending</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="controls">
+                            <button class="ctrl-btn" id="startBtn" onclick="toggleOrchestration()">
+                                <span id="startIcon">▶️</span> <span id="startText">Start Orchestration</span>
+                            </button>
+                            <button class="ctrl-btn" onclick="simulateSpike()">⚡ Traffic Spike</button>
+                            <button class="ctrl-btn" onclick="simulateDrain()">📉 Drain Region</button>
+                            <button class="ctrl-btn danger" onclick="resetAll()">🔄 Reset</button>
+                        </div>
+                        <div class="cluster-viz" id="clusterViz"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📊 Player Load & Pod Count</h3>
+                        <span style="font-size: 0.65rem; color: var(--text-muted); font-family: 'JetBrains Mono';">Last 60s</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="chart-container">
+                            <canvas id="scalingChart" class="chart-canvas"></canvas>
+                        </div>
+                        <div class="chart-legend">
+                            <div class="legend-item"><div class="legend-dot" style="background: var(--primary);"></div> Players (×100)</div>
+                            <div class="legend-item"><div class="legend-dot" style="background: var(--secondary);"></div> Pods</div>
+                            <div class="legend-item"><div class="legend-dot" style="background: var(--accent);"></div> Target Pods</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🏗️ Terraform State Log</h3>
+                        <span style="font-size: 0.65rem; color: var(--text-muted);" id="tfCount">0 resources</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="tf-log" id="tfLog">
+                            <div style="color: var(--text-muted); text-align: center; padding: 1rem;">Start orchestration to see Terraform events</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🌍 Global Regions</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="region-grid" id="regionGrid"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🔥 Latency Heatmap</h3>
+                        <span style="font-size: 0.6rem; color: var(--text-muted);">12×6 zone grid (ms)</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="heatmap-grid" id="heatmapGrid"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📋 Scaling Events</h3>
+                        <span style="font-size: 0.6rem; color: var(--text-muted);" id="eventCount">0 events</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="event-feed" id="eventFeed">
+                            <div style="color: var(--text-muted); font-size: 0.75rem; text-align: center; padding: 1.2rem;">Waiting for events...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loading-grid">
+            <div class="loading-cell"></div><div class="loading-cell"></div><div class="loading-cell"></div>
+            <div class="loading-cell"></div><div class="loading-cell"></div><div class="loading-cell"></div>
+            <div class="loading-cell"></div><div class="loading-cell"></div><div class="loading-cell"></div>
+        </div>
+        <div class="loading-text">Initializing JamScale Orchestrator...</div>
+        <div class="loading-stage" id="loadingStage">Connecting to GKE clusters...</div>
+        <div class="loading-bar-track"><div class="loading-bar" id="loadingBar"></div></div>
+    </div>
+
+    <div class="toast" id="toast">
+        <span class="toast-icon" id="toastIcon">✅</span>
+        <div>
+            <div class="toast-title" id="toastTitle">Success</div>
+            <div class="toast-message" id="toastMsg">Done</div>
+        </div>
+    </div>
+
+    <script>
+        let isRunning = false;
+        let mainInterval = null;
+        let chartInterval = null;
+        let pods = [];
+        let events = [];
+        let tfLines = [];
+        let playerCount = 0;
+        let podCount = 0;
+        let targetPods = 0;
+        let chartData = { players: [], pods: [], target: [] };
+        const MAX_CHART = 60;
+
+        const regions = [
+            { name: 'EU West', flag: '🇪🇺', id: 'europe-west1', players: 0, latency: 12 },
+            { name: 'US East', flag: '🇺🇸', id: 'us-east1', players: 0, latency: 85 },
+            { name: 'US West', flag: '🇺🇸', id: 'us-west1', players: 0, latency: 140 },
+            { name: 'Asia East', flag: '🇯🇵', id: 'asia-east1', players: 0, latency: 180 },
+            { name: 'SA East', flag: '🇧🇷', id: 'southamerica-east1', players: 0, latency: 200 },
+            { name: 'AU South', flag: '🇦🇺', id: 'australia-southeast1', players: 0, latency: 220 },
+        ];
+
+        const tfResources = [
+            'google_container_cluster.opus_gke',
+            'google_container_node_pool.game_servers',
+            'helm_release.agones',
+            'google_compute_firewall.game_traffic',
+            'kubernetes_namespace.opus_prod',
+            'kubernetes_deployment.matchmaker',
+            'google_redis_instance.session_cache',
+            'google_pubsub_topic.game_events',
+        ];
+
+        function init() {
+            renderRegions();
+            renderHeatmap();
+            renderPods();
+            initChart();
+        }
+
+        function renderRegions() {
+            const grid = document.getElementById('regionGrid');
+            grid.innerHTML = regions.map((r, i) => `
+                <div class="region" id="region-${i}">
+                    <div class="region-flag">${r.flag}</div>
+                    <div class="region-name">${r.name}</div>
+                    <div class="region-players" id="rp-${i}">0</div>
+                    <div class="region-latency">${r.latency}ms</div>
+                </div>
+            `).join('');
+        }
+
+        function renderHeatmap() {
+            const grid = document.getElementById('heatmapGrid');
+            let cells = '';
+            for (let i = 0; i < 72; i++) {
+                const val = Math.random();
+                const g = Math.floor(200 - val * 180);
+                const r = Math.floor(val * 220);
+                cells += `<div class="heat-cell" style="background: rgb(${r}, ${g}, 60); opacity: ${0.3 + val * 0.7};"></div>`;
+            }
+            grid.innerHTML = cells;
+        }
+
+        function updateHeatmap() {
+            document.querySelectorAll('.heat-cell').forEach(cell => {
+                const val = Math.random();
+                const g = Math.floor(200 - val * 180);
+                const r = Math.floor(val * 220);
+                cell.style.background = `rgb(${r}, ${g}, 60)`;
+                cell.style.opacity = 0.3 + val * 0.7;
+            });
+        }
+
+        function renderPods() {
+            const viz = document.getElementById('clusterViz');
+            viz.innerHTML = '';
+            const names = ['🎵', '🎸', '🥁', '🎹', '🎤', '🎺', '🎻', '🪘'];
+            pods.forEach((pod, i) => {
+                const el = document.createElement('div');
+                el.className = `pod ${pod.status}`;
+                el.innerHTML = `
+                    <div class="pod-icon">${names[i % names.length]}</div>
+                    <div class="pod-name">${pod.name}</div>
+                    <div class="pod-cpu">${pod.cpu}% CPU</div>
+                `;
+                viz.appendChild(el);
+            });
+            const running = pods.filter(p => p.status === 'running').length;
+            const scaling = pods.filter(p => p.status === 'scaling').length;
+            const pending = pods.filter(p => p.status === 'pending').length;
+            document.getElementById('podStatus').textContent = `${running} Running · ${scaling} Scaling · ${pending} Pending`;
+        }
+
+        function initChart() {
+            for (let i = 0; i < MAX_CHART; i++) {
+                chartData.players.push(0);
+                chartData.pods.push(0);
+                chartData.target.push(0);
+            }
+        }
+
+        function drawChart() {
+            const canvas = document.getElementById('scalingChart');
+            const ctx = canvas.getContext('2d');
+            const W = canvas.parentElement.clientWidth - 16;
+            const H = canvas.parentElement.clientHeight - 16;
+            canvas.width = W * 2; canvas.height = H * 2;
+            canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+            ctx.scale(2, 2);
+            ctx.clearRect(0, 0, W, H);
+
+            const maxVal = Math.max(60, ...chartData.players, ...chartData.pods, ...chartData.target) * 1.2;
+            const stepX = W / (MAX_CHART - 1);
+
+            function drawLine(data, color, dash) {
+                ctx.beginPath();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                if (dash) ctx.setLineDash(dash);
+                else ctx.setLineDash([]);
+                data.forEach((val, i) => {
+                    const x = i * stepX;
+                    const y = H - (val / maxVal) * H;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+            }
+
+            // Grid lines
+            ctx.strokeStyle = 'rgba(63, 63, 70, 0.3)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([]);
+            for (let i = 0; i < 5; i++) {
+                const y = (H / 5) * i;
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+            }
+
+            drawLine(chartData.target, '#06b6d4', [4, 4]);
+            drawLine(chartData.pods, '#f97316', null);
+            drawLine(chartData.players, '#a855f7', null);
+
+            // Fill under players
+            ctx.beginPath();
+            ctx.fillStyle = 'rgba(168, 85, 247, 0.08)';
+            chartData.players.forEach((val, i) => {
+                const x = i * stepX;
+                const y = H - (val / maxVal) * H;
+                if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+            });
+            ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+        }
+
+        function toggleOrchestration() {
+            if (!isRunning) startOrchestration();
+            else stopOrchestration();
+        }
+
+        function startOrchestration() {
+            const overlay = document.getElementById('loadingOverlay');
+            const bar = document.getElementById('loadingBar');
+            const stage = document.getElementById('loadingStage');
+            overlay.classList.add('active');
+
+            const stages = [
+                'Connecting to GKE clusters...', 'Authenticating with GCP IAM...',
+                'Loading Terraform state...', 'Initializing Agones fleet...',
+                'Starting matchmaker service...', 'Warming up game servers...',
+                'Orchestrator online!'
+            ];
+            let progress = 0, si = 0;
+            const iv = setInterval(() => {
+                progress += Math.random() * 20 + 6;
+                if (progress > 100) progress = 100;
+                bar.style.width = progress + '%';
+                const ns = Math.floor((progress / 100) * stages.length);
+                if (ns !== si && ns < stages.length) { si = ns; stage.textContent = stages[si]; }
+                if (progress >= 100) {
+                    clearInterval(iv);
+                    setTimeout(() => { overlay.classList.remove('active'); beginSim(); }, 250);
+                }
+            }, 70);
+        }
+
+        function beginSim() {
+            isRunning = true;
+            document.getElementById('startIcon').textContent = '⏸️';
+            document.getElementById('startText').textContent = 'Pause';
+            document.getElementById('startBtn').classList.add('active');
+            playerCount = 800 + Math.floor(Math.random() * 400);
+
+            // Seed initial pods
+            for (let i = 0; i < 8; i++) {
+                pods.push({ name: `jam-${String(i).padStart(3, '0')}`, status: 'running', cpu: 30 + Math.floor(Math.random() * 40) });
+            }
+            podCount = pods.length;
+            targetPods = podCount;
+            renderPods();
+            addTfLine('info', `terraform init — state loaded (${tfResources.length} resources)`);
+
+            mainInterval = setInterval(tick, 600);
+            chartInterval = setInterval(() => {
+                chartData.players.push(playerCount / 100);
+                chartData.pods.push(podCount);
+                chartData.target.push(targetPods);
+                if (chartData.players.length > MAX_CHART) {
+                    chartData.players.shift(); chartData.pods.shift(); chartData.target.shift();
+                }
+                drawChart();
+            }, 500);
+
+            showToast('✅', 'Orchestrator Online', 'Real-time scaling active');
+        }
+
+        function tick() {
+            if (!isRunning) return;
+
+            // Organic player drift
+            playerCount += Math.floor((Math.random() - 0.45) * 120);
+            if (playerCount < 200) playerCount = 200;
+
+            // Distribute players to regions
+            let remaining = playerCount;
+            const weights = [0.4, 0.25, 0.12, 0.1, 0.07, 0.06];
+            regions.forEach((r, i) => {
+                const share = i < 5 ? Math.floor(remaining * weights[i] * (0.8 + Math.random() * 0.4)) : remaining;
+                r.players = Math.max(0, Math.min(remaining, share));
+                remaining -= r.players;
+                document.getElementById(`rp-${i}`).textContent = r.players.toLocaleString();
+            });
+
+            // HPA logic: 1 pod per 120 players
+            targetPods = Math.max(4, Math.ceil(playerCount / 120));
+
+            // Scale pods towards target
+            if (podCount < targetPods && Math.random() > 0.3) {
+                const newPod = { name: `jam-${String(pods.length).padStart(3, '0')}`, status: 'scaling', cpu: 0 };
+                pods.push(newPod);
+                podCount++;
+                addEvent('scale-up', `Pod ${newPod.name} provisioning`, `+1 → ${podCount} total`);
+                addTfLine('create', `kubernetes_pod.${newPod.name} — Creating...`);
+                setTimeout(() => { newPod.status = 'running'; newPod.cpu = 20 + Math.floor(Math.random() * 30); renderPods(); }, 2000);
+            } else if (podCount > targetPods + 2 && Math.random() > 0.5) {
+                const removed = pods.pop();
+                if (removed) {
+                    removed.status = 'terminating';
+                    podCount--;
+                    addEvent('scale-down', `Pod ${removed.name} draining`, `-1 → ${podCount} total`);
+                    addTfLine('destroy', `kubernetes_pod.${removed.name} — Destroying...`);
+                }
+            }
+
+            // Update CPU
+            pods.forEach(p => {
+                if (p.status === 'running') p.cpu = Math.max(5, Math.min(95, p.cpu + Math.floor((Math.random() - 0.5) * 15)));
+            });
+
+            renderPods();
+            updateHeatmap();
+            updateKPIs();
+        }
+
+        function updateKPIs() {
+            document.getElementById('kpiPlayers').textContent = playerCount.toLocaleString();
+            document.getElementById('kpiServers').textContent = podCount;
+            const avgCpu = pods.length ? Math.round(pods.reduce((s, p) => s + p.cpu, 0) / pods.length) : 0;
+            const latency = 8 + Math.floor(Math.random() * 12);
+            const cost = (podCount * 0.038).toFixed(2);
+            document.getElementById('kpiLatency').textContent = latency + 'ms';
+            document.getElementById('kpiCpu').textContent = avgCpu + '%';
+            document.getElementById('kpiCost').textContent = '$' + cost;
+            document.getElementById('kpiPlayersDelta').textContent = `▲ ${Math.floor(Math.random() * 50)} /min`;
+            document.getElementById('kpiPlayersDelta').className = 'kpi-delta up';
+            document.getElementById('kpiLatencyDelta').textContent = latency < 20 ? '✓ Nominal' : '⚠ Elevated';
+            document.getElementById('kpiLatencyDelta').className = `kpi-delta ${latency < 20 ? 'up' : 'down'}`;
+            document.getElementById('kpiCpuDelta').textContent = avgCpu < 70 ? '✓ Healthy' : '⚠ High';
+            document.getElementById('kpiCpuDelta').className = `kpi-delta ${avgCpu < 70 ? 'up' : 'down'}`;
+        }
+
+        function addEvent(type, title, meta) {
+            const feed = document.getElementById('eventFeed');
+            if (events.length === 0) feed.innerHTML = '';
+            const icons = { 'scale-up': '📈', 'scale-down': '📉', alert: '🚨', info: '📋' };
+            const el = document.createElement('div');
+            el.className = `event-item ${type}`;
+            el.innerHTML = `
+                <div class="event-icon">${icons[type] || '📋'}</div>
+                <div class="event-content">
+                    <div class="event-title">${title}</div>
+                    <div class="event-meta">${meta} · ${new Date().toLocaleTimeString()}</div>
+                </div>
+            `;
+            feed.insertBefore(el, feed.firstChild);
+            events.unshift(el);
+            if (events.length > 30) events.pop()?.remove();
+            document.getElementById('eventCount').textContent = `${events.length} events`;
+        }
+
+        function addTfLine(action, text) {
+            const log = document.getElementById('tfLog');
+            if (tfLines.length === 0) log.innerHTML = '';
+            const time = new Date().toLocaleTimeString().slice(0, 5);
+            const line = document.createElement('div');
+            line.className = 'tf-line';
+            line.innerHTML = `<span class="tf-time">${time}</span><span class="tf-action ${action}">${action === 'create' ? '+' : action === 'destroy' ? '-' : action === 'update' ? '~' : 'ℹ'}</span><span class="tf-resource">${text}</span>`;
+            log.appendChild(line);
+            log.scrollTop = log.scrollHeight;
+            tfLines.push(line);
+            if (tfLines.length > 50) tfLines.shift()?.remove();
+            document.getElementById('tfCount').textContent = `${tfLines.length} events`;
+        }
+
+        function stopOrchestration() {
+            isRunning = false;
+            if (mainInterval) clearInterval(mainInterval);
+            if (chartInterval) clearInterval(chartInterval);
+            document.getElementById('startIcon').textContent = '▶️';
+            document.getElementById('startText').textContent = 'Resume';
+            document.getElementById('startBtn').classList.remove('active');
+            showToast('⏸️', 'Paused', 'Orchestration suspended');
+        }
+
+        function simulateSpike() {
+            if (!isRunning) return showToast('⚠️', 'Not Running', 'Start orchestration first');
+            playerCount += 2000 + Math.floor(Math.random() * 1500);
+            addEvent('alert', 'Traffic spike detected!', `+${(playerCount - 800).toLocaleString()} players`);
+            addTfLine('update', 'google_container_node_pool.game_servers — scaling up node count');
+            showToast('⚡', 'Spike Injected', `Players surged to ${playerCount.toLocaleString()}`);
+        }
+
+        function simulateDrain() {
+            if (!isRunning) return showToast('⚠️', 'Not Running', 'Start orchestration first');
+            playerCount = Math.max(100, Math.floor(playerCount * 0.3));
+            addEvent('scale-down', 'Region drain initiated', `Players dropped to ${playerCount}`);
+            addTfLine('destroy', 'google_container_node_pool.game_servers — reducing replicas');
+            showToast('📉', 'Region Drained', 'Players redistributed');
+        }
+
+        function resetAll() {
+            stopOrchestration();
+            pods = []; events = []; tfLines = [];
+            playerCount = 0; podCount = 0; targetPods = 0;
+            chartData = { players: [], pods: [], target: [] };
+            initChart();
+            document.getElementById('clusterViz').innerHTML = '';
+            document.getElementById('eventFeed').innerHTML = '<div style="color: var(--text-muted); font-size: 0.75rem; text-align: center; padding: 1.2rem;">Waiting for events...</div>';
+            document.getElementById('tfLog').innerHTML = '<div style="color: var(--text-muted); text-align: center; padding: 1rem;">Start orchestration to see Terraform events</div>';
+            document.getElementById('podStatus').textContent = '0 Running · 0 Scaling · 0 Pending';
+            ['kpiPlayers', 'kpiServers'].forEach(id => document.getElementById(id).textContent = '0');
+            ['kpiLatency', 'kpiCpu', 'kpiCost'].forEach(id => document.getElementById(id).textContent = '—');
+            ['kpiPlayersDelta', 'kpiServersDelta', 'kpiLatencyDelta', 'kpiCpuDelta', 'kpiCostDelta'].forEach(id => document.getElementById(id).textContent = '—');
+            document.getElementById('eventCount').textContent = '0 events';
+            document.getElementById('tfCount').textContent = '0 resources';
+            drawChart();
+            showToast('🔄', 'Reset', 'All state cleared');
+        }
+
+        function showToast(icon, title, msg) {
+            const t = document.getElementById('toast');
+            document.getElementById('toastIcon').textContent = icon;
+            document.getElementById('toastTitle').textContent = title;
+            document.getElementById('toastMsg').textContent = msg;
+            t.classList.add('show');
+            setTimeout(() => t.classList.remove('show'), 3000);
+        }
+
+        init();
+        drawChart();
+    </script>
+</body>
+</html>
